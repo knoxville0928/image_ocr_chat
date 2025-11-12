@@ -5,22 +5,21 @@ from typing import List, Dict, Optional
 import sys
 
 # 导入现有的OCR功能
-from textRecognition import extract_text_from_image, TESSERACT_AVAILABLE, PADDLE_AVAILABLE
+from textRecognition import extract_text_from_image
 
 # 从deepseek_chat.py导入DeepSeekChat类
 from deepseek_chat import DeepSeekChat
 
+# 导入自动粘贴功能
+from auto_paste_tool import reliable_auto_paste
+
 def main():
-    # 获取命令行参数或使用默认值
-    if len(sys.argv) > 1:
-        image_path = sys.argv[1]
-    else:
-        image_path = 'screenshot.png'
+    # 固定图片路径和OCR方法
+    image_path = 'screenshot.png'
+    ocr_method = 'easyocr'
     
-    if len(sys.argv) > 2:
-        ocr_method = sys.argv[2]
-    else:
-        ocr_method = 'easyocr'
+    # 检查是否需要自动粘贴功能
+    enable_paste = '--paste' in sys.argv
     
     print(f"正在处理图片: {image_path}")
     print(f"使用OCR方法: {ocr_method}")
@@ -51,6 +50,13 @@ def main():
     try:
         response = chat.chat(prompt)
         print(f"\nDeepSeek的回复:\n{response}")
+        
+        # 如果启用自动粘贴功能，则将回复内容粘贴到目标应用
+        if enable_paste:
+            print("\n" + "="*50)
+            print("准备自动粘贴DeepSeek的回复...")
+            reliable_auto_paste(response)
+        
     except Exception as e:
         print(f"与DeepSeek通信时出错: {e}")
 
