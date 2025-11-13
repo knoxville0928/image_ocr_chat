@@ -1,5 +1,7 @@
 from PIL import ImageGrab
 import time
+import os
+
 def capture_screen(output_path, bbox=None):
     """
     屏幕截图函数
@@ -18,5 +20,12 @@ def capture_screen(output_path, bbox=None):
     except Exception as e:
         print(f"截图失败: {str(e)}")
         return False
-# 示例：截取屏幕(100,100)到(500,500)区域
-capture_screen("screenshot.png", bbox=(270, 0, 810, 830))
+
+def rename_screenshots():
+    """重命名截图文件"""
+    # 如果存在 screenshot_new.png，将其重命名为 screenshot_old.png
+    if os.path.exists("screenshot_new.png"):
+        if os.path.exists("screenshot_old.png"):
+            os.remove("screenshot_old.png")
+        os.rename("screenshot_new.png", "screenshot_old.png")
+        print("已将 screenshot_new.png 重命名为 screenshot_old.png")
