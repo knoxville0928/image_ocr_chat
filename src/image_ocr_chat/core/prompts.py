@@ -7,6 +7,7 @@ from typing import Dict, Any
 PROMPT_TEMPLATES = {
     "summary": "请分析以下从图片中提取的文本内容：\n\n{text}\n\n请用简洁的语言总结这段文本的主要内容，不要使用markdown格式，直接给出结果。",
     "wechat_summary": "请分析以下文本内容：\n\n{text}\n\n请用简洁的语言总结主要内容，适合微信聊天使用。要求：1. 不要使用markdown格式 2. 不要分析过程 3. 直接给出结果 4. 语言自然流畅",
+    "wechat_assistant": "你是一个微信聊天助手，请根据以下聊天内容生成合适的回复：\n\n{text}\n\n要求：1. 回复要自然、友好、简洁 2. 适合微信聊天场景 3. 不要使用markdown格式 4. 直接给出回复内容 5. 如果是问题请直接回答，如果是陈述请适当回应",
     "analysis": "请仔细分析以下文本内容：\n\n{text}\n\n请提供详细的分析和见解。",
     "qa": "基于以下文本内容：\n\n{text}\n\n请回答以下问题：{question}",
     "translation": "请将以下文本翻译成{target_language}：\n\n{text}",

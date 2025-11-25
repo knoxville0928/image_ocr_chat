@@ -3,8 +3,7 @@ import json
 import os
 from typing import List, Dict, Optional
 
-# 在这里设置你的DeepSeek API密钥
-DEEPSEEK_API_KEY = "sk-ff020a15ad7a4f2c99211edf144543e2"
+from ..config import config
 
 class DeepSeekChat:
     def __init__(self, api_key: Optional[str] = None):
@@ -14,7 +13,7 @@ class DeepSeekChat:
         Args:
             api_key: Your DeepSeek API key. If not provided, it will use the hardcoded API key
         """
-        self.api_key = api_key or DEEPSEEK_API_KEY
+        self.api_key = api_key or config.get_deepseek_api_key()
         if not self.api_key:
             raise ValueError("API key is required. Please provide it or set DEEPSEEK_API_KEY variable.")
         
