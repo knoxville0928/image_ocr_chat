@@ -8,6 +8,7 @@ import os
 from typing import Tuple, Optional
 
 from .ocr import extract_text_from_image
+from .enhanced_ocr import EnhancedOCR, extract_latest_wechat_messages
 from .chat import DeepSeekChat
 from .prompts import get_prompt
 from ..config import config
@@ -34,10 +35,18 @@ class WeChatAutoAssistant:
         # AI聊天客户端
         self.chat_client = DeepSeekChat(api_key or config.get_deepseek_api_key())
         
+        # 增强版OCR
+        self.enhanced_ocr = EnhancedOCR()
+        
+        # 消息记录系统
+        self.all_detected_messages = []  # 存储所有检测到的消息
+        self.processed_messages = []     # 存储已处理的消息
+        self.max_history_size = 50       # 最大历史记录数量（增加以存储更多消息）
+        
         # 安全设置
         pyautogui.FAILSAFE = True  # 启用安全模式（鼠标移到角落可紧急停止）
         
-        print("微信自动助手初始化完成")
+        print("微信自动助手初始化完成（包含增强版OCR和消息去重）")
 
     def calibrate_positions(self):
         """校准坐标位置"""
@@ -95,21 +104,137 @@ class WeChatAutoAssistant:
         
         return has_new_message, current_screenshot
 
-    def extract_message_from_screenshot(self) -> Optional[str]:
-        """从截图中提取消息文本"""
+    def add_detected_message(self, message: str):
+        """添加检测到的消息到记录"""
+        if not message or len(message.strip()) < 2:
+            return
+        
+        message_clean = message.strip()
+        
+        # 检查是否已经存在于检测记录中
+        for detected_msg in self.all_detected_messages:
+            if message_clean == detected_msg:
+                return  # 已存在，不重复添加
+        
+        # 添加到检测记录
+        self.all_detected_messages.append(message_clean)
+        
+        # 保持历史记录大小
+        if len(self.all_detected_messages) > self.max_history_size:
+            self.all_detected_messages.pop(0)
+        
+        print(f"📝 检测到新消息: '{message_clean[:50]}...'")
+
+    def is_new_message(self, message: str) -> bool:
+        """检查是否为未处理的新消息"""
+        if not message or len(message.strip()) < 2:
+            return False
+        
+        message_clean = message.strip()
+        
+        # 首先添加到检测记录
+        self.add_detected_message(message)
+        
+        # 检查是否已经处理过
+        for processed_msg in self.processed_messages:
+            if message_clean == processed_msg:
+                print(f"⏭️ 消息已处理过，跳过: '{message_clean[:50]}...'")
+                return False
+        
+        # 检查是否包含在已处理消息中（处理部分匹配的情况）
+        for processed_msg in self.processed_messages:
+            if message_clean in processed_msg or processed_msg in message_clean:
+                print(f"⏭️ 消息内容已处理过，跳过: '{message_clean[:50]}...'")
+                return False
+        
+        print(f"✅ 发现未处理的新消息: '{message_clean[:50]}...'")
+        return True
+    
+    def add_processed_message(self, message: str):
+        """添加已处理的消息到历史记录"""
+        if not message:
+            return
+        
+        message_clean = message.strip()
+        self.processed_messages.append(message_clean)
+        
+        # 保持历史记录大小
+        if len(self.processed_messages) > self.max_history_size:
+            self.processed_messages.pop(0)
+        
+        print(f"消息已添加到历史记录: '{message_clean[:50]}...'")
+
+    def extract_all_messages_from_screenshot(self) -> List[str]:
+        """从截图中提取所有消息文本（使用增强版OCR）"""
         try:
-            # 使用现有的OCR功能提取文本
-            extracted_text = extract_text_from_image(self.current_screenshot)
+            # 使用增强版OCR提取所有消息
+            print("🔍 使用增强版OCR分析截图...")
             
-            if extracted_text:
-                print(f"从截图提取到文本: {extracted_text[:100]}...")
-                return extracted_text
+            # 提取所有匹配颜色的消息
+            results = self.enhanced_ocr.extract_text_by_color(self.current_screenshot)
+            
+            if results:
+                # 提取所有文本
+                all_messages = [result['text'] for result in results]
+                print(f"✅ OCR提取到 {len(all_messages)} 条消息")
+                
+                # 创建调试图片
+                debug_path = self.current_screenshot.replace('.png', '_debug_all.png')
+                self.enhanced_ocr.create_debug_image(self.current_screenshot, debug_path, results)
+                
+                return all_messages
             else:
-                print("未能从截图中提取到文本")
-                return None
+                print("⚠️ 增强版OCR未能提取到消息")
+                return []
                 
         except Exception as e:
-            print(f"提取消息文本失败: {e}")
+            print(f"❌ 增强版OCR提取失败: {e}")
+            return []
+
+    def extract_message_from_screenshot(self) -> Optional[str]:
+        """从截图中提取消息文本（使用增强版OCR）"""
+        try:
+            # 使用增强版OCR提取最新消息
+            print("使用增强版OCR分析截图...")
+            
+            # 提取最新3条消息
+            latest_messages = self.enhanced_ocr.extract_latest_messages(
+                self.current_screenshot, max_messages=3
+            )
+            
+            if latest_messages:
+                # 合并最新消息
+                extracted_text = ' '.join(latest_messages)
+                print(f"增强版OCR提取到最新消息: {extracted_text[:100]}...")
+                
+                # 创建调试图片
+                debug_path = self.current_screenshot.replace('.png', '_debug.png')
+                self.enhanced_ocr.create_debug_image(
+                    self.current_screenshot, debug_path
+                )
+                
+                return extracted_text
+            else:
+                print("增强版OCR未能提取到消息，尝试传统OCR...")
+                # 备用：使用传统OCR
+                extracted_text = extract_text_from_image(self.current_screenshot)
+                if extracted_text:
+                    print(f"传统OCR提取到文本: {extracted_text[:100]}...")
+                    return extracted_text
+                else:
+                    print("所有OCR方法都未能提取到文本")
+                    return None
+                
+        except Exception as e:
+            print(f"增强版OCR提取失败: {e}")
+            print("尝试传统OCR方法...")
+            try:
+                extracted_text = extract_text_from_image(self.current_screenshot)
+                if extracted_text:
+                    print(f"传统OCR提取到文本: {extracted_text[:100]}...")
+                    return extracted_text
+            except Exception as e2:
+                print(f"传统OCR也失败: {e2}")
             return None
 
     def select_and_copy_new_message(self) -> Optional[str]:
@@ -235,31 +360,60 @@ class WeChatAutoAssistant:
                 has_new_msg, current_screenshot = self.detect_new_message(previous_screenshot)
                 
                 if has_new_msg:
-                    print(f"\n[{message_count + 1}] 检测到新消息，处理中...")
+                    print(f"\n检测到界面变化，分析消息...")
                     time.sleep(2)  # 等待消息完全加载
                     
-                    # 方法1: 使用复制文本提取文本
-                    message = self.select_and_copy_new_message()
+                    # 提取所有检测到的消息
+                    all_messages = self.extract_all_messages_from_screenshot()
                     
-                    # 方法2: 如果复制文本失败，尝试OCR从截图（备用方法）
-                    if not message or len(message.strip()) < 2:
-                        print(f"复制文本提取失败（长度: {len(message.strip()) if message else 0}），尝试OCR方法...")
-                        message = self.extract_message_from_screenshot()
-                    
-                    # 过滤短消息/系统消息
-                    if message and len(message.strip()) >= 2:
-                        print(f"收到消息: {message[:200]}...")
+                    if all_messages:
+                        print(f"📋 检测到 {len(all_messages)} 条消息:")
+                        for i, msg in enumerate(all_messages):
+                            print(f"  {i+1}. '{msg[:50]}...'")
                         
-                        # 获取AI回复
-                        reply = self.get_ai_reply(message)
+                        # 处理未处理的消息
+                        new_messages_found = False
+                        for message in all_messages:
+                            if self.is_new_message(message):
+                                new_messages_found = True
+                                print(f"🆕 处理新消息: '{message[:50]}...'")
+                                
+                                # 获取AI回复
+                                reply = self.get_ai_reply(message)
+                                
+                                if reply:
+                                    # 发送回复
+                                    self.send_reply(reply)
+                                    
+                                    # 标记为已处理
+                                    self.add_processed_message(message)
+                                    
+                                    message_count += 1
+                                    print(f"✅ 已处理消息数量: {message_count}")
+                                else:
+                                    print("❌ AI回复生成失败")
                         
-                        if reply:
-                            # 发送回复
-                            self.send_reply(reply)
-                            message_count += 1
-                            print(f"已处理消息数量: {message_count}")
+                        if not new_messages_found:
+                            print("⏭️ 没有新的未处理消息")
                     else:
-                        print("消息过短或无效，跳过处理")
+                        print("❌ 未检测到有效消息")
+                        
+                        # 备用方法：尝试复制文本
+                        print("尝试备用复制方法...")
+                        backup_message = self.select_and_copy_new_message()
+                        if backup_message and len(backup_message.strip()) >= 2:
+                            if self.is_new_message(backup_message):
+                                print(f"🆕 备用方法检测到新消息: '{backup_message[:50]}...'")
+                                reply = self.get_ai_reply(backup_message)
+                                if reply:
+                                    self.send_reply(reply)
+                                    self.add_processed_message(backup_message)
+                                    message_count += 1
+                                    print(f"✅ 已处理消息数量: {message_count}")
+                            else:
+                                print("⏭️ 备用方法检测到的消息已处理过")
+                        else:
+                            print("❌ 备用方法也未检测到有效消息")
                 
                 # 更新前一张截图
                 previous_screenshot = current_screenshot
